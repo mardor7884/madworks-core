@@ -67,8 +67,9 @@ add_action( 'template_redirect', function () {
  *   2. `wp_login_failed`: megjegyezzük a legutóbbi sikertelen belépés hibáját.
  *   3. `login_errors`: a kész szöveget kapó szűrő. A wp-login.php-n az 1. réteg
  *      után már nincs teendője. Más belépő-űrlapok (pl. a WooCommerce Fiókom
- *      oldala) viszont csak ezt hívják: ott a 2. rétegben megjegyzett hiba
- *      alapján döntünk.
+ *      oldala) viszont csak ezt hívják: ott a 2. rétegben megjegyzett hibát
+ *      használjuk, de csak akkor, ha az üzenete szóról szóra a megjelenítendő
+ *      szöveg.
  *
  * @package MadWorks_Core
  */
@@ -118,27 +119,37 @@ add_filter( 'shake_error_codes', function ( $codes ) {
 /**
  * 2. réteg: a legutóbbi sikertelen belépés hibája (ugyanazon a kérésen belül).
  *
- * @param mixed $set Ha WP_Error, megjegyezzük.
+ * @param mixed $set WP_Error: megjegyezzük. false: töröljük. null: csak olvasunk.
  * @return mixed A megjegyzett hiba, vagy null.
  */
 function mwc_security_last_login_error( $set = null ) {
 	static $last = null;
 	if ( is_wp_error( $set ) ) {
 		$last = $set;
+	} elseif ( false === $set ) {
+		$last = null;
 	}
 
 	return $last;
 }
+// Minden sikertelen belépés felülírja az előzőt; hiba nélküli jelzésnél törlünk,
+// hogy egy korábbi próbálkozás hibája ne maradjon érvényben.
 add_action( 'wp_login_failed', function ( $username, $error = null ) {
-	mwc_security_last_login_error( $error );
+	mwc_security_last_login_error( is_wp_error( $error ) ? $error : false );
 }, 10, 2 );
 
 /**
  * 3. réteg: a kész hibaszöveg szűrője.
  *
- * Csak akkor cserél, ha a hiba forrása ismert, és MINDEN hibája a négy árulkodó
- * kód közül való. Ha a forrás ismeretlen vagy vegyes, a szöveg változatlan:
- * inkább maradjon meg egy más bővítménytől jövő teendő, mint hogy elnyeljük.
+ * Két eset, ebben a sorrendben:
+ *   a) A megjegyzett hiba (2. réteg) egyik árulkodó üzenete SZÓRÓL SZÓRA egyezik
+ *      a megjelenítendő szöveggel: ez biztosan az a hiba, cserélünk, és a
+ *      megjegyzett hibát töröljük, hogy egy későbbi, másik űrlap üzenetét ne
+ *      érintse. Így dolgozik pl. a WooCommerce Fiókom oldala.
+ *   b) A globális `$errors` nem üres hibalista, és MINDEN hibája árulkodó
+ *      (régi vagy egyedi belépőoldal, ahol az 1. réteg nem futott): cserélünk.
+ * Minden más esetben a szöveg változatlan: inkább maradjon meg egy más
+ * bővítménytől jövő teendő, mint hogy elnyeljük.
  *
  * @param string $message A megjelenő hibaüzenet.
  * @return string
@@ -146,19 +157,27 @@ add_action( 'wp_login_failed', function ( $username, $error = null ) {
 function mwc_security_login_errors( $message ) {
 	global $errors;
 
-	// A wp-login.php-n a globális $errors a megjelenített lista (az 1. réteg után);
-	// máshol a legutóbbi sikertelen belépés hibájából dolgozunk.
-	$source = is_wp_error( $errors ) ? $errors : mwc_security_last_login_error();
-	if ( ! is_wp_error( $source ) ) {
-		return $message;
+	$generic = mwc_security_generic_error_codes();
+
+	$last = mwc_security_last_login_error();
+	if ( is_wp_error( $last ) ) {
+		foreach ( array_intersect( $last->get_error_codes(), $generic ) as $code ) {
+			if ( in_array( $message, $last->get_error_messages( $code ), true ) ) {
+				mwc_security_last_login_error( false );
+
+				return __( 'Hibás bejelentkezési adatok.', 'madworks-core' );
+			}
+		}
 	}
 
-	$codes = $source->get_error_codes();
-	if ( ! $codes || array_diff( $codes, mwc_security_generic_error_codes() ) ) {
-		return $message;
+	if ( is_wp_error( $errors ) ) {
+		$codes = $errors->get_error_codes();
+		if ( $codes && ! array_diff( $codes, $generic ) ) {
+			return __( 'Hibás bejelentkezési adatok.', 'madworks-core' );
+		}
 	}
 
-	return __( 'Hibás bejelentkezési adatok.', 'madworks-core' );
+	return $message;
 }
 add_filter( 'login_errors', 'mwc_security_login_errors' );
 

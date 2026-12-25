@@ -43,6 +43,7 @@ class WP_Error {
 	public function remove( $c ) { unset( $this->e[ $c ] ); }
 	public function add( $c, $m ) { $this->e[ $c ] = $m; }
 	public function get_error_message( $c ) { return $this->e[ $c ] ?? ''; }
+	public function get_error_messages( $c ) { return isset( $this->e[ $c ] ) ? array( $this->e[ $c ] ) : array(); }
 }
 function do_action( $h, ...$a ) { foreach ( $GLOBALS['filters'][ $h ] ?? array() as $cb ) { $cb( ...$a ); } }
 function set_site_transient() {}
@@ -138,14 +139,34 @@ if ( ! defined( 'MWC_SECURITY' ) ) {
 	ok( 'wp-login: az 1. réteg után a szöveg-szűrő nem nyúl a szöveghez', 'Zárolva. Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Zárolva. Hibás bejelentkezési adatok.' ) );
 	$GLOBALS['errors'] = null;
 	ok( 'más űrlap: ismeretlen forrásnál a szöveg változatlan', 'X' === mwc_security_login_errors( 'X' ) );
+	// A pótlék-hibaobjektum üzenete: 'uzenet:<kód>'. A Woo Fiókom oldala pontosan a hiba üzenetét adja át.
 	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'incorrect_password' ) ) );
-	ok( 'más űrlap (pl. Woo Fiókom): rossz jelszó általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'A megadott jelszó hibás.' ) );
+	ok( 'más űrlap (pl. Woo Fiókom): rossz jelszó általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'uzenet:incorrect_password' ) );
+	ok( 'a megjegyzett hiba felhasználás után törlődik', null === mwc_security_last_login_error() );
 	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'invalid_username' ) ) );
-	ok( 'más űrlap: rossz név általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Nincs ilyen felhasználó.' ) );
+	ok( 'más űrlap: rossz név általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'uzenet:invalid_username' ) );
 	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'wfls_twofactor_invalid' ) ) );
-	ok( 'más űrlap: más bővítmény üzenete megmarad', 'Rossz kód.' === mwc_security_login_errors( 'Rossz kód.' ) );
+	ok( 'más űrlap: más bővítmény üzenete megmarad', 'uzenet:wfls_twofactor_invalid' === mwc_security_login_errors( 'uzenet:wfls_twofactor_invalid' ) );
 	do_action( 'wp_login_failed', 'valaki' );
-	ok( 'más űrlap: hiba nélküli jelzés nem rontja el', 'Rossz kód.' === mwc_security_login_errors( 'Rossz kód.' ) );
+	ok( 'hiba nélküli jelzés törli a megjegyzett hibát', null === mwc_security_last_login_error() );
+
+	// A Codex második körének két esete.
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'incorrect_password' ) ) );
+	ok( 'jelszóhiba után egy MÁSIK űrlap eltérő üzenete megmarad', 'Add meg a kódot.' === mwc_security_login_errors( 'Add meg a kódot.' ) );
+	ok( 'utána a jelszóhiba szövege még általánosítható', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'uzenet:incorrect_password' ) );
+	ok( 'ugyanaz a szöveg másodszor már nem cserélődik (a hiba elhasználódott)', 'uzenet:incorrect_password' === mwc_security_login_errors( 'uzenet:incorrect_password' ) );
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'incorrect_password' ) ) );
+	$GLOBALS['errors'] = new WP_Error();
+	ok( 'Woo Fiókom üres globális hibalista mellett: a jelszóhiba általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'uzenet:incorrect_password' ) );
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'incorrect_password' ) ) );
+	$GLOBALS['errors'] = new WP_Error( array( 'idegen_hiba' ) );
+	ok( 'Woo Fiókom idegen globális hibalista mellett: a jelszóhiba általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'uzenet:incorrect_password' ) );
+	ok( 'idegen globális hibalista: az idegen üzenet megmarad', 'uzenet:idegen_hiba' === mwc_security_login_errors( 'uzenet:idegen_hiba' ) );
+	$GLOBALS['errors'] = new WP_Error( array( 'incorrect_password' ) );
+	ok( 'egyedi belépőoldal (az 1. réteg nem futott): a globális jelszóhiba általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Bármilyen szöveg.' ) );
+	$GLOBALS['errors'] = new WP_Error();
+	ok( 'üres globális hibalista, megjegyzett hiba nélkül: a szöveg változatlan', 'X' === mwc_security_login_errors( 'X' ) );
+	$GLOBALS['errors'] = null;
 
 	$GLOBALS['post_types'] = array( 1 => 'post', 2 => 'product' );
 	ok( 'kommentek: alapból semmi nem marad', array() === mwc_comments_keep_post_types() && false === mwc_comments_is_kept( 2 ) );

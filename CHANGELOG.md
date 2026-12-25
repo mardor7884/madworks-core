@@ -7,7 +7,7 @@ Javítókiadás, új funkció nélkül. A legtöbb oldalon semmi nem változik. 
 **Javítva**
 
 - Mérés: ha GTM-konténer és GA4-azonosító is be van állítva, a közvetlen GA4-betöltés (`gtag.js`) kimarad, ahogy a leírás eddig is állította.
-- Belépés: az általános hibaüzenet csak a WordPress saját név- és jelszóhibáit váltja ki, hibánként. Más bővítmények hibái (pl. a Wordfence kétlépcsős kódja vagy zárolása) megmaradnak, vegyes esetben is.
+- Belépés: az általános hibaüzenet csak a WordPress saját név- és jelszóhibáit váltja ki. A WordPress belépőoldalán ez hibánként történik: más bővítmények hibái (pl. a Wordfence kétlépcsős kódja vagy zárolása) megmaradnak, vegyes esetben is. Más belépő-űrlapokon (pl. a WooCommerce Fiókom oldala) a csere csak akkor történik meg, ha a megjelenő szöveg szóról szóra a WordPress saját név- vagy jelszóhibája.
 - Két azonos példány: ha a bővítmény két mappában is fent van, a második csendben kilép. A kapcsoló-függvények ezért külön fájlba kerültek (`inc/modules.php`).
 - Fejlécek: a biztonsági fejlécek küldése előtt ellenőrzés, hogy még küldhetők-e.
 - Yoast SEO mellett a szerzői oldaltérkép üres, és kikerül az oldaltérkép-indexből (a szerzői archívumot a bővítmény eddig is átirányította).
