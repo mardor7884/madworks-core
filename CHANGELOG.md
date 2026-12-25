@@ -1,6 +1,6 @@
 # Változások
 
-## 1.0.0 – kiadásra vár
+## 1.0.0 – 2026-12-25
 
 Az első nyilvános kiadás. A bővítmény mostantól csak a minden oldalon közös réteget tartalmazza.
 
