@@ -1,0 +1,106 @@
+<?php
+/**
+ * MadWorks Core — állapot-jelentés.
+ *
+ * Megmondja, melyik verzió fut, mely modulok élnek, és honnan jön az állapotuk
+ * (konstans, távoli kapcsoló, alapérték, szűrő). Két helyen olvasható:
+ *   - Eszközök → Honlap egészség → Info → „MadWorks Core";
+ *   - `wp mwc status` (lásd inc/cli.php).
+ * Ebből készül a flotta-tábla.
+ *
+ * @package MadWorks_Core
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * A teljes állapot egy tömbben.
+ *
+ * @return array{version:string,modules:array<string,array{enabled:bool,source:string}>}
+ */
+function mwc_status() {
+	$modules = array();
+	foreach ( array_keys( mwc_modules() ) as $module ) {
+		list( $enabled, $source ) = mwc_module_state( $module );
+		$modules[ $module ]       = array(
+			'enabled' => $enabled,
+			'source'  => $source,
+		);
+	}
+
+	return array(
+		'version' => MWC_VERSION,
+		'modules' => $modules,
+	);
+}
+
+/**
+ * A távoli kapcsoló írása. Csak ismert modult fogad el.
+ *
+ * @param string    $module A modul neve.
+ * @param bool|null $value  true/false, vagy null = vissza az alapértékre.
+ * @return bool Sikerült-e.
+ */
+function mwc_set_module( $module, $value ) {
+	if ( ! array_key_exists( $module, mwc_modules() ) ) {
+		return false;
+	}
+
+	$remote = get_option( 'mwc_modules', array() );
+	if ( ! is_array( $remote ) ) {
+		$remote = array();
+	}
+
+	if ( null === $value ) {
+		unset( $remote[ $module ] );
+	} else {
+		$remote[ $module ] = (bool) $value;
+	}
+
+	if ( ! $remote ) {
+		delete_option( 'mwc_modules' );
+		return true;
+	}
+
+	update_option( 'mwc_modules', $remote, true );
+	return true;
+}
+
+/**
+ * Honlap egészség → Info: saját szakasz.
+ *
+ * @param array $info A meglévő szakaszok.
+ * @return array
+ */
+function mwc_status_site_health( $info ) {
+	$status = mwc_status();
+	$forras = array(
+		'konstans' => 'wp-config konstans',
+		'tavoli'   => 'távoli kapcsoló',
+		'alap'     => 'alapérték',
+		'szuro'    => 'szűrő',
+	);
+
+	$fields = array(
+		'version' => array(
+			'label' => 'Verzió',
+			'value' => $status['version'],
+		),
+	);
+	foreach ( $status['modules'] as $module => $state ) {
+		$fields[ 'module_' . $module ] = array(
+			'label' => 'Modul: ' . $module,
+			'value' => ( $state['enabled'] ? 'be' : 'ki' ) . ' (' . $forras[ $state['source'] ] . ')',
+		);
+	}
+
+	$info['madworks-core'] = array(
+		'label'  => 'MadWorks Core',
+		'fields' => $fields,
+	);
+
+	return $info;
+}
+add_filter( 'debug_information', 'mwc_status_site_health' );
