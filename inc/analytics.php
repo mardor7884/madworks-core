@@ -72,7 +72,11 @@ function mwc_analytics_head() {
 	$ga4 = defined( 'MWC_GA4_ID' ) ? trim( (string) MWC_GA4_ID ) : '';
 	$fb  = defined( 'MWC_FB_PIXEL_ID' ) ? trim( (string) MWC_FB_PIXEL_ID ) : '';
 
-	if ( $ga4 && preg_match( '/^G-[A-Z0-9]{6,14}$/i', $ga4 ) ) {
+	// A mérés-út kizárólagos: ha érvényes GTM-konténer van beállítva, a GA4-et az
+	// viszi, a gtag.js kimarad (különben minden oldalmegtekintés duplán mérődne).
+	$gtm = function_exists( 'mwc_gtm_id' ) ? mwc_gtm_id() : '';
+
+	if ( ! $gtm && $ga4 && preg_match( '/^G-[A-Z0-9]{6,14}$/i', $ga4 ) ) {
 		?>
 <!-- MadWorks Core: GA4 -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=<?php echo esc_attr( $ga4 ); ?>"></script>

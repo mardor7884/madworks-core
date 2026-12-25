@@ -16,7 +16,7 @@ Ebben a bővítményben csak az van, ami **minden** oldalon ugyanúgy kell. A d�
 |---|---|---|
 | `security` | XML-RPC ki, REST user-végpont és user-enumeration védelem, általános login-hiba, verzió-rejtés, biztonsági fejlécek (`mwc_security_headers` szűrővel bővíthető), admin bar a fronton ki | be |
 | `performance` | emoji-script ki, heartbeat a fronton ki, `wp_head`-takarítás, SVG-filter ki, feedek ki (`mwc_disable_feeds` szűrővel visszaadható) | be |
-| `disable_comments` | kommentek teljes kikapcsolása (front és admin) | be |
+| `disable_comments` | kommentek teljes kikapcsolása (front és admin); a `mwc_comments_keep_post_types` szűrővel tartalomtípusonként megtartható (pl. termékértékelés) | be |
 | `analytics` | GA4, Meta pixel és GTM-konténer, kizárólag `wp-config` konstansokból, host-őrrel | be |
 
 Plusz: `DISALLOW_FILE_EDIT`, ha a `wp-config.php` nem definiálta.
@@ -41,7 +41,13 @@ Erősorrendben:
    ```
 3. **Alapérték** a kódban.
 
-Kód-szintű kivétel az oldal saját bővítményéből: `add_filter( 'mwc_enable_security', '__return_false' );`
+Kód-szintű kivétel: `add_filter( 'mwc_enable_security', '__return_false' );`. A modulok a bővítmény betöltésekor dőlnek el, ezért ez a szűrő csak kötelezően betöltődő (mu-plugin) fájlból vagy korábban betöltő bővítményből hat. **Témából nem hat**: a téma később tölt be. Ha egy szűrő későn érkezik, az állapot-jelentés ezt jelzi (`kesoi-szuro`), és a ténylegesen betöltött állapotot mutatja.
+
+Webshop, ahol kell a termékértékelés (ez témából is adható, mert később fut):
+
+```php
+add_filter( 'mwc_comments_keep_post_types', function () { return array( 'product' ); } );
+```
 
 Kezelőfelület a WordPress adminban szándékosan nincs. Az állapot az Eszközök → Honlap egészség → Info → „MadWorks Core" szakaszban olvasható.
 

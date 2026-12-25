@@ -55,14 +55,43 @@ add_action( 'template_redirect', function () {
 	}
 }, 1 );
 
-// Login-hiba általánosítása (ne árulja el, user vagy jelszó hibás-e).
-add_filter( 'login_errors', function () {
+/**
+ * Login-hiba általánosítása (ne árulja el, user vagy jelszó hibás-e).
+ *
+ * Csak a WordPress saját, név- vagy jelszóhibát eláruló üzeneteit cseréli.
+ * Minden más üzenet (pl. a Wordfence kétlépcsős kódja vagy zárolása, a
+ * jelszó-visszaállítás visszajelzései) változatlan marad, különben a
+ * felhasználó nem tudná meg, miért nem jut be.
+ *
+ * @param string $message A megjelenő hibaüzenet.
+ * @return string
+ */
+function mwc_security_login_errors( $message ) {
+	global $errors;
+
+	if ( ! is_wp_error( $errors ) ) {
+		return $message;
+	}
+
+	$codes   = $errors->get_error_codes();
+	$generic = array( 'invalid_username', 'incorrect_password', 'invalid_email', 'invalidcombo' );
+
+	// Csak akkor általánosítunk, ha MINDEN hiba a fenti körbe tartozik.
+	if ( ! $codes || array_diff( $codes, $generic ) ) {
+		return $message;
+	}
+
 	return __( 'Hibás bejelentkezési adatok.', 'madworks-core' );
-} );
+}
+add_filter( 'login_errors', 'mwc_security_login_errors' );
 
 // Biztonsági fejlécek. CSP szándékosan nincs default — oldalanként
 // a 'mwc_security_headers' szűrővel adható (előbb Report-Only módban).
 add_action( 'send_headers', function () {
+	if ( headers_sent() ) {
+		return;
+	}
+
 	$headers = apply_filters( 'mwc_security_headers', array(
 		'X-Content-Type-Options'            => 'nosniff',
 		'X-Frame-Options'                   => 'SAMEORIGIN',
@@ -75,6 +104,11 @@ add_action( 'send_headers', function () {
 	}
 	header_remove( 'X-Powered-By' );
 } );
+
+// Yoast SEO: a szerzői oldaltérkép (author-sitemap.xml) a szerzői URL-eken át
+// felhasználóneveket adna ki, miközben a szerzői archívumot fent átirányítjuk.
+// Üres listával a térkép az indexből is kikerül. Yoast nélkül a szűrő nem fut.
+add_filter( 'wpseo_sitemap_exclude_author', '__return_empty_array', 99 );
 
 // Admin bar elrejtése a fronton (ügyfél-oldali "mi ez a csík" kérdések ellen).
 add_filter( 'show_admin_bar', '__return_false' );

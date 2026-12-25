@@ -18,15 +18,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A teljes állapot egy tömbben.
  *
- * @return array{version:string,modules:array<string,array{enabled:bool,source:string}>}
+ * Az alap moduljainál az `enabled` azt mutatja, ami a betöltéskor TÉNYLEG
+ * történt. Ha egy később érkező szűrő (pl. témából) mást mondana, az a modul
+ * betöltésén már nem változtat; ilyenkor a `late_filter` igaz.
+ *
+ * @return array{version:string,modules:array<string,array{enabled:bool,source:string,late_filter:bool}>}
  */
 function mwc_status() {
+	$loaded  = isset( $GLOBALS['mwc_loaded'] ) && is_array( $GLOBALS['mwc_loaded'] ) ? $GLOBALS['mwc_loaded'] : array();
 	$modules = array();
 	foreach ( array_keys( mwc_modules() ) as $module ) {
 		list( $enabled, $source ) = mwc_module_state( $module );
-		$modules[ $module ]       = array(
-			'enabled' => $enabled,
-			'source'  => $source,
+		$late                     = false;
+		if ( array_key_exists( $module, $loaded ) && (bool) $loaded[ $module ] !== $enabled ) {
+			$enabled = (bool) $loaded[ $module ];
+			$late    = true;
+		}
+		$modules[ $module ] = array(
+			'enabled'     => $enabled,
+			'source'      => $source,
+			'late_filter' => $late,
 		);
 	}
 
@@ -92,7 +103,7 @@ function mwc_status_site_health( $info ) {
 	foreach ( $status['modules'] as $module => $state ) {
 		$fields[ 'module_' . $module ] = array(
 			'label' => 'Modul: ' . $module,
-			'value' => ( $state['enabled'] ? 'be' : 'ki' ) . ' (' . $forras[ $state['source'] ] . ')',
+			'value' => ( $state['enabled'] ? 'be' : 'ki' ) . ' (' . ( $state['late_filter'] ? 'egy szűrő későn érkezett, nem hat' : $forras[ $state['source'] ] ) . ')',
 		);
 	}
 

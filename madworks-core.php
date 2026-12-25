@@ -3,7 +3,7 @@
  * Plugin Name:       MadWorks Core
  * Plugin URI:        https://github.com/mardor7884/madworks-core
  * Description:       MadWorks üzemeltetési alapréteg: biztonsági és teljesítmény-finomítások, komment-kezelés, mérőkód-réteg (GA4, Meta pixel, GTM). Téma-független, és a GitHub-kiadásokból frissül.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            MadWorks
@@ -30,8 +30,9 @@
  *        wp mwc reset security        // vissza az alapértékre
  *   3. alapérték a kódban (lásd mwc_modules()).
  *
- * Az eredményt a `mwc_enable_<modul>` szűrő még felülírhatja (kód-szintű
- * kivétel egy oldal saját bővítményéből).
+ * Az eredményt a `mwc_enable_<modul>` szűrő még felülírhatja. A modulok a
+ * bővítmény betöltésekor dőlnek el, ezért a szűrő csak kötelezően betöltődő
+ * (mu-plugin) fájlból vagy korábban betöltő bővítményből hat; témából nem.
  *
  * MÉRŐKÓD — az azonosítók oldalanként mások, ezért a wp-config.php-ba valók:
  *   define( 'MWC_GA4_ID',          'G-XXXXXXXXXX' );
@@ -43,108 +44,48 @@
  * @package MadWorks_Core
  */
 
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MWC_VERSION', '1.0.0' );
+// Két példány egyszerre (pl. a bővítmény két mappában is fent van): az elsőként
+// betöltött nyer, a második csendben kilép. Enélkül végzetes hiba lenne.
+if ( defined( 'MWC_VERSION' ) ) {
+	return;
+}
+
+define( 'MWC_VERSION', '1.0.1' );
 define( 'MWC_FILE', __FILE__ );
 define( 'MWC_DIR', plugin_dir_path( __FILE__ ) );
 
-/**
- * A modulok és az alapértékük. Új modul ide kerül; új BIZTONSÁGI funkció az
- * első kiadásban `false` alapértékkel érkezik, a kanári-csoporton távolról
- * kapcsoljuk be, és csak a következő kiadás hozza alapból bekapcsolva.
- *
- * A kísérő bővítmények a `mwc_modules` szűrővel jelentik be a saját (opt-in)
- * moduljaikat, így azok is megjelennek az állapot-jelentésben, és távolról
- * kapcsolhatók.
- *
- * @return array<string,bool> modul => alapból bekapcsolt-e
- */
-function mwc_modules() {
-	$core = array(
-		'security'         => true,
-		'performance'      => true,
-		'disable_comments' => true,
-		'analytics'        => true,
-	);
-
-	$extra = apply_filters( 'mwc_modules', array() );
-
-	// A kísérők nem írhatják felül az alap moduljait.
-	return $core + ( is_array( $extra ) ? array_map( 'boolval', $extra ) : array() );
-}
-
-/**
- * Egy modul állapota és az, hogy honnan jön.
- *
- * @param string    $module     A modul neve.
- * @param bool|null $default_on Alapérték; null esetén a mwc_modules() szerinti.
- * @return array{0:bool,1:string} [ bekapcsolt-e, forrás: konstans|tavoli|alap|szuro ]
- */
-function mwc_module_state( $module, $default_on = null ) {
-	if ( null === $default_on ) {
-		$known      = mwc_modules();
-		$default_on = isset( $known[ $module ] ) ? $known[ $module ] : true;
-	}
-
-	$constant = 'MWC_' . strtoupper( $module );
-	if ( defined( $constant ) ) {
-		$value  = (bool) constant( $constant );
-		$source = 'konstans';
-	} else {
-		$remote = get_option( 'mwc_modules', array() );
-		if ( is_array( $remote ) && array_key_exists( $module, $remote ) ) {
-			$value  = (bool) $remote[ $module ];
-			$source = 'tavoli';
-		} else {
-			$value  = (bool) $default_on;
-			$source = 'alap';
-		}
-	}
-
-	$filtered = (bool) apply_filters( 'mwc_enable_' . $module, $value );
-	if ( $filtered !== $value ) {
-		$source = 'szuro';
-	}
-
-	return array( $filtered, $source );
-}
-
-/**
- * Be van-e kapcsolva a modul. A kísérő bővítmények is ezt hívják.
- *
- * @param string $module     A modul neve.
- * @param bool   $default_on Alapból bekapcsolt-e (a kísérők opt-in moduljainál false).
- * @return bool
- */
-function mwc_enabled( $module, $default_on = true ) {
-	$known = mwc_modules();
-	$state = mwc_module_state( $module, isset( $known[ $module ] ) ? $known[ $module ] : $default_on );
-
-	return $state[0];
-}
+require_once MWC_DIR . 'inc/modules.php';
 
 // Fájlszerkesztő tiltása a wp-adminban (élesben ideálisan a wp-config.php-ban).
 if ( ! defined( 'DISALLOW_FILE_EDIT' ) ) {
 	define( 'DISALLOW_FILE_EDIT', true );
 }
 
-if ( mwc_enabled( 'security' ) ) {
-	require_once MWC_DIR . 'inc/security.php';
+// A modulok betöltése. Az eredményt feljegyezzük: az állapot-jelentés azt
+// mutatja, ami TÉNYLEG betöltött, nem azt, amit egy később érkező szűrő mondana.
+$GLOBALS['mwc_loaded'] = array();
+foreach (
+	array(
+		'security'         => array( 'inc/security.php' ),
+		'performance'      => array( 'inc/performance.php' ),
+		'disable_comments' => array( 'inc/comments.php' ),
+		// A GTM ugyanennek a rétegnek a része: közös host-őrt és szerkesztő-kizárást használ.
+		'analytics'        => array( 'inc/analytics.php', 'inc/gtm.php' ),
+	) as $mwc_module => $mwc_files
+) {
+	$GLOBALS['mwc_loaded'][ $mwc_module ] = mwc_enabled( $mwc_module );
+	if ( $GLOBALS['mwc_loaded'][ $mwc_module ] ) {
+		foreach ( $mwc_files as $mwc_file ) {
+			require_once MWC_DIR . $mwc_file;
+		}
+	}
 }
-if ( mwc_enabled( 'performance' ) ) {
-	require_once MWC_DIR . 'inc/performance.php';
-}
-if ( mwc_enabled( 'disable_comments' ) ) {
-	require_once MWC_DIR . 'inc/comments.php';
-}
-if ( mwc_enabled( 'analytics' ) ) {
-	require_once MWC_DIR . 'inc/analytics.php';
-	// A GTM ugyanennek a rétegnek a része: közös host-őrt és szerkesztő-kizárást használ.
-	require_once MWC_DIR . 'inc/gtm.php';
-}
+unset( $mwc_module, $mwc_files, $mwc_file );
 
 // Üzemeltetés: frissítés a GitHub-kiadásokból, állapot-jelentés, átállási jelzés.
 require_once MWC_DIR . 'inc/updater.php';

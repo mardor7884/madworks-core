@@ -8,9 +8,44 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Azok a tartalomtípusok, amelyeken a kommentek (értékelések) megmaradnak.
+ *
+ * Alapból üres: minden zárva. Webshopnál, ahol kell a termékértékelés:
+ *   add_filter( 'mwc_comments_keep_post_types', function () { return array( 'product' ); } );
+ * A szűrő az oldal saját bővítményéből VAGY a témából is adható.
+ *
+ * @return string[]
+ */
+function mwc_comments_keep_post_types() {
+	$keep = apply_filters( 'mwc_comments_keep_post_types', array() );
+
+	return is_array( $keep ) ? array_values( array_filter( array_map( 'strval', $keep ) ) ) : array();
+}
+
+/**
+ * Megtartandó típusú-e a bejegyzés?
+ *
+ * @param int|WP_Post|null $post A bejegyzés vagy az azonosítója.
+ * @return bool
+ */
+function mwc_comments_is_kept( $post ) {
+	$keep = mwc_comments_keep_post_types();
+	if ( ! $keep ) {
+		return false;
+	}
+	$type = get_post_type( $post );
+
+	return $type && in_array( $type, $keep, true );
+}
+
 // Post type support levétele.
 add_action( 'admin_init', function () {
+	$keep = mwc_comments_keep_post_types();
 	foreach ( get_post_types() as $post_type ) {
+		if ( in_array( $post_type, $keep, true ) ) {
+			continue;
+		}
 		if ( post_type_supports( $post_type, 'comments' ) ) {
 			remove_post_type_support( $post_type, 'comments' );
 			remove_post_type_support( $post_type, 'trackbacks' );
@@ -19,9 +54,13 @@ add_action( 'admin_init', function () {
 } );
 
 // Frontend: minden zárva, meglévő kommentek rejtve.
-add_filter( 'comments_open', '__return_false', 20 );
+add_filter( 'comments_open', function ( $open, $post_id ) {
+	return mwc_comments_is_kept( $post_id ) ? $open : false;
+}, 20, 2 );
 add_filter( 'pings_open', '__return_false', 20 );
-add_filter( 'comments_array', '__return_empty_array', 10 );
+add_filter( 'comments_array', function ( $comments, $post_id ) {
+	return mwc_comments_is_kept( $post_id ) ? $comments : array();
+}, 10, 2 );
 
 // Admin: komment-menü + dashboard-widget + admin bar ikon el.
 add_action( 'admin_menu', function () {
