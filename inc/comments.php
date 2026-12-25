@@ -20,7 +20,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 function mwc_comments_keep_post_types() {
 	$keep = apply_filters( 'mwc_comments_keep_post_types', array() );
 
-	return is_array( $keep ) ? array_values( array_filter( array_map( 'strval', $keep ) ) ) : array();
+	if ( ! is_array( $keep ) ) {
+		return array();
+	}
+
+	// Csak nem üres szöveg maradhat; egy hibás szűrő (pl. objektummal) ne állítsa meg az oldalt.
+	return array_values(
+		array_filter(
+			$keep,
+			function ( $type ) {
+				return is_string( $type ) && '' !== $type;
+			}
+		)
+	);
 }
 
 /**

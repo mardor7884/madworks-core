@@ -41,7 +41,7 @@ Erősorrendben:
    ```
 3. **Alapérték** a kódban.
 
-Kód-szintű kivétel: `add_filter( 'mwc_enable_security', '__return_false' );`. A modulok a bővítmény betöltésekor dőlnek el, ezért ez a szűrő csak kötelezően betöltődő (mu-plugin) fájlból vagy korábban betöltő bővítményből hat. **Témából nem hat**: a téma később tölt be. Ha egy szűrő későn érkezik, az állapot-jelentés ezt jelzi (`kesoi-szuro`), és a ténylegesen betöltött állapotot mutatja.
+Kód-szintű kivétel: `add_filter( 'mwc_enable_security', '__return_false' );`. A modulok a bővítmény betöltésekor dőlnek el, ezért ez a szűrő csak kötelezően betöltődő (mu-plugin) fájlból vagy korábban betöltő bővítményből hat. **Témából nem hat**: a téma később tölt be. Az állapot-jelentés mindig a ténylegesen betöltött állapotot mutatja, és jelzi (`elteres`), ha a mostani beállítás ettől eltér.
 
 Webshop, ahol kell a termékértékelés (ez témából is adható, mert később fut):
 

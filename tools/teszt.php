@@ -37,10 +37,14 @@ function __( $s ) { return $s; }
 function is_wp_error( $e ) { return $e instanceof WP_Error; }
 function get_post_type( $p ) { return $GLOBALS['post_types'][ $p ] ?? false; }
 class WP_Error {
-	public $codes;
-	public function __construct( $codes ) { $this->codes = $codes; }
-	public function get_error_codes() { return $this->codes; }
+	public $e = array();
+	public function __construct( $codes = array() ) { foreach ( (array) $codes as $c ) { $this->e[ $c ] = 'uzenet:' . $c; } }
+	public function get_error_codes() { return array_keys( $this->e ); }
+	public function remove( $c ) { unset( $this->e[ $c ] ); }
+	public function add( $c, $m ) { $this->e[ $c ] = $m; }
+	public function get_error_message( $c ) { return $this->e[ $c ] ?? ''; }
 }
+function do_action( $h, ...$a ) { foreach ( $GLOBALS['filters'][ $h ] ?? array() as $cb ) { $cb( ...$a ); } }
 function set_site_transient() {}
 function delete_site_transient() {}
 
@@ -109,19 +113,39 @@ echo "Javítások (1.0.1)\n";
 if ( ! defined( 'MWC_SECURITY' ) ) {
 	ok( 'betöltött modulok feljegyezve', array( 'security', 'performance', 'disable_comments', 'analytics' ) === array_keys( $GLOBALS['mwc_loaded'] ) && ! in_array( false, $GLOBALS['mwc_loaded'], true ) );
 	$s = mwc_status();
-	ok( 'későn érkező szűrő: az állapot a betöltöttet mutatja és jelzi', true === $s['modules']['performance']['enabled'] && true === $s['modules']['performance']['late_filter'] );
-	ok( 'ahol nincs késői szűrő, nincs jelzés', false === $s['modules']['analytics']['late_filter'] );
+	ok( 'eltérő beállítás: az állapot a betöltöttet mutatja és jelzi', true === $s['modules']['performance']['enabled'] && true === $s['modules']['performance']['differs'] );
+	ok( 'ahol nincs eltérés, nincs jelzés', false === $s['modules']['analytics']['differs'] );
 
-	$GLOBALS['errors'] = new WP_Error( array( 'incorrect_password' ) );
-	ok( 'belépés: rossz jelszó általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'A megadott jelszó hibás.' ) );
-	$GLOBALS['errors'] = new WP_Error( array( 'invalid_username' ) );
-	ok( 'belépés: rossz név általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Nincs ilyen felhasználó.' ) );
-	$GLOBALS['errors'] = new WP_Error( array( 'wfls_twofactor_invalid' ) );
-	ok( 'belépés: más bővítmény üzenete megmarad', 'Rossz kód.' === mwc_security_login_errors( 'Rossz kód.' ) );
-	$GLOBALS['errors'] = new WP_Error( array( 'incorrect_password', 'wfls_locked' ) );
-	ok( 'belépés: vegyes hibánál nem írunk felül', 'Vegyes.' === mwc_security_login_errors( 'Vegyes.' ) );
+	// 1. réteg: a megjelenítendő hibalista, hibánként.
+	$e = apply_filters( 'wp_login_errors', new WP_Error( array( 'incorrect_password' ) ) );
+	ok( 'belépés: rossz jelszó általánosítva (hibalista)', array( 'mwc_login_failed' ) === $e->get_error_codes() && 'Hibás bejelentkezési adatok.' === $e->get_error_message( 'mwc_login_failed' ) );
+	$e = apply_filters( 'wp_login_errors', new WP_Error( array( 'invalid_username' ) ) );
+	$f = apply_filters( 'wp_login_errors', new WP_Error( array( 'incorrect_password' ) ) );
+	ok( 'belépés: rossz név és rossz jelszó kimenete azonos', $e->e === $f->e );
+	$e = apply_filters( 'wp_login_errors', new WP_Error( array( 'incorrect_password', 'wfls_locked' ) ) );
+	ok( 'belépés: vegyes hibánál az árulkodó kikerül, a másik megmarad', array( 'wfls_locked', 'mwc_login_failed' ) === $e->get_error_codes() && 'uzenet:wfls_locked' === $e->get_error_message( 'wfls_locked' ) );
+	$e = apply_filters( 'wp_login_errors', new WP_Error( array( 'wfls_twofactor_invalid' ) ) );
+	ok( 'belépés: más bővítmény hibája érintetlen', array( 'wfls_twofactor_invalid' ) === $e->get_error_codes() );
+	$e = apply_filters( 'wp_login_errors', new WP_Error() );
+	ok( 'belépés: üres hibalista üres marad', array() === $e->get_error_codes() );
+	ok( 'belépés: nem hibalista változatlan', 'x' === apply_filters( 'wp_login_errors', 'x' ) );
+	$e = apply_filters( 'lostpassword_errors', new WP_Error( array( 'invalidcombo' ) ) );
+	ok( 'elfelejtett jelszó: a nincs-ilyen-fiók hiba általánosítva, és hiba marad', array( 'mwc_login_failed' ) === $e->get_error_codes() );
+	ok( 'a belépő-űrlap az általános hibára is rázkódik', in_array( 'mwc_login_failed', apply_filters( 'shake_error_codes', array( 'a' ) ), true ) );
+
+	// 3. réteg: a kész szöveg szűrője.
+	$GLOBALS['errors'] = apply_filters( 'wp_login_errors', new WP_Error( array( 'incorrect_password', 'wfls_locked' ) ) );
+	ok( 'wp-login: az 1. réteg után a szöveg-szűrő nem nyúl a szöveghez', 'Zárolva. Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Zárolva. Hibás bejelentkezési adatok.' ) );
 	$GLOBALS['errors'] = null;
-	ok( 'belépés: hibaobjektum nélkül változatlan', 'X' === mwc_security_login_errors( 'X' ) );
+	ok( 'más űrlap: ismeretlen forrásnál a szöveg változatlan', 'X' === mwc_security_login_errors( 'X' ) );
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'incorrect_password' ) ) );
+	ok( 'más űrlap (pl. Woo Fiókom): rossz jelszó általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'A megadott jelszó hibás.' ) );
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'invalid_username' ) ) );
+	ok( 'más űrlap: rossz név általánosítva', 'Hibás bejelentkezési adatok.' === mwc_security_login_errors( 'Nincs ilyen felhasználó.' ) );
+	do_action( 'wp_login_failed', 'valaki', new WP_Error( array( 'wfls_twofactor_invalid' ) ) );
+	ok( 'más űrlap: más bővítmény üzenete megmarad', 'Rossz kód.' === mwc_security_login_errors( 'Rossz kód.' ) );
+	do_action( 'wp_login_failed', 'valaki' );
+	ok( 'más űrlap: hiba nélküli jelzés nem rontja el', 'Rossz kód.' === mwc_security_login_errors( 'Rossz kód.' ) );
 
 	$GLOBALS['post_types'] = array( 1 => 'post', 2 => 'product' );
 	ok( 'kommentek: alapból semmi nem marad', array() === mwc_comments_keep_post_types() && false === mwc_comments_is_kept( 2 ) );
@@ -130,6 +154,7 @@ if ( ! defined( 'MWC_SECURITY' ) ) {
 	ok( 'kommentek: szűrővel a termék megmarad', true === apply_filters( 'comments_open', true, 2 ) && array( 'a' ) === apply_filters( 'comments_array', array( 'a' ), 2 ) );
 	ok( 'kommentek: a bejegyzés ettől még zárva', false === apply_filters( 'comments_open', true, 1 ) && array() === apply_filters( 'comments_array', array( 'a' ), 1 ) );
 	ok( 'kommentek: hibás szűrő-érték nem tör', ( function () { add_filter( 'mwc_comments_keep_post_types', function () { return 'product'; } ); return array() === mwc_comments_keep_post_types(); } )() );
+	ok( 'kommentek: objektum és üres elem a listában nem tör', ( function () { add_filter( 'mwc_comments_keep_post_types', function () { return array( new stdClass(), '', 'product', 5 ); } ); return array( 'product' ) === mwc_comments_keep_post_types(); } )() );
 }
 
 echo "Frissítés-válasz\n";

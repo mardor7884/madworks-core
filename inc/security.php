@@ -56,12 +56,89 @@ add_action( 'template_redirect', function () {
 }, 1 );
 
 /**
- * Login-hiba általánosítása (ne árulja el, user vagy jelszó hibás-e).
+ * Login-hiba általánosítása: ne árulja el, hogy a név vagy a jelszó hibás-e.
  *
- * Csak a WordPress saját, név- vagy jelszóhibát eláruló üzeneteit cseréli.
- * Minden más üzenet (pl. a Wordfence kétlépcsős kódja vagy zárolása, a
- * jelszó-visszaállítás visszajelzései) változatlan marad, különben a
- * felhasználó nem tudná meg, miért nem jut be.
+ * Három réteg, mert a hiba több úton juthat a képernyőre:
+ *   1. `wp_login_errors` és `lostpassword_errors`: a wp-login.php a MEGJELENÍTENDŐ
+ *      hibalistát adja át. Itt hibánként dolgozunk: a négy árulkodó hibát
+ *      kivesszük, a helyükre egy általános kerül. Minden más hiba (pl. a
+ *      Wordfence kétlépcsős kódja vagy zárolása) érintetlen marad, vegyes
+ *      esetben is.
+ *   2. `wp_login_failed`: megjegyezzük a legutóbbi sikertelen belépés hibáját.
+ *   3. `login_errors`: a kész szöveget kapó szűrő. A wp-login.php-n az 1. réteg
+ *      után már nincs teendője. Más belépő-űrlapok (pl. a WooCommerce Fiókom
+ *      oldala) viszont csak ezt hívják: ott a 2. rétegben megjegyzett hiba
+ *      alapján döntünk.
+ *
+ * @package MadWorks_Core
+ */
+
+/**
+ * Azok a WordPress-hibakódok, amelyek elárulják, hogy a név vagy a jelszó hibás.
+ *
+ * @return string[]
+ */
+function mwc_security_generic_error_codes() {
+	return array( 'invalid_username', 'incorrect_password', 'invalid_email', 'invalidcombo' );
+}
+
+/**
+ * 1. réteg: a megjelenítendő hibalista általánosítása, hibánként.
+ *
+ * @param mixed $errors A hibalista (WP_Error), vagy bármi más.
+ * @return mixed
+ */
+function mwc_security_generalize_errors( $errors ) {
+	if ( ! is_wp_error( $errors ) ) {
+		return $errors;
+	}
+
+	$found = false;
+	foreach ( array_intersect( $errors->get_error_codes(), mwc_security_generic_error_codes() ) as $code ) {
+		$errors->remove( $code );
+		$found = true;
+	}
+	if ( $found ) {
+		$errors->add( 'mwc_login_failed', __( 'Hibás bejelentkezési adatok.', 'madworks-core' ) );
+	}
+
+	return $errors;
+}
+add_filter( 'wp_login_errors', 'mwc_security_generalize_errors', 20 );
+add_filter( 'lostpassword_errors', 'mwc_security_generalize_errors', 20 );
+
+// Az általános hibára is rázkódjon a belépő-űrlap, ahogy a WordPress saját hibáira.
+add_filter( 'shake_error_codes', function ( $codes ) {
+	$codes   = (array) $codes;
+	$codes[] = 'mwc_login_failed';
+
+	return $codes;
+} );
+
+/**
+ * 2. réteg: a legutóbbi sikertelen belépés hibája (ugyanazon a kérésen belül).
+ *
+ * @param mixed $set Ha WP_Error, megjegyezzük.
+ * @return mixed A megjegyzett hiba, vagy null.
+ */
+function mwc_security_last_login_error( $set = null ) {
+	static $last = null;
+	if ( is_wp_error( $set ) ) {
+		$last = $set;
+	}
+
+	return $last;
+}
+add_action( 'wp_login_failed', function ( $username, $error = null ) {
+	mwc_security_last_login_error( $error );
+}, 10, 2 );
+
+/**
+ * 3. réteg: a kész hibaszöveg szűrője.
+ *
+ * Csak akkor cserél, ha a hiba forrása ismert, és MINDEN hibája a négy árulkodó
+ * kód közül való. Ha a forrás ismeretlen vagy vegyes, a szöveg változatlan:
+ * inkább maradjon meg egy más bővítménytől jövő teendő, mint hogy elnyeljük.
  *
  * @param string $message A megjelenő hibaüzenet.
  * @return string
@@ -69,15 +146,15 @@ add_action( 'template_redirect', function () {
 function mwc_security_login_errors( $message ) {
 	global $errors;
 
-	if ( ! is_wp_error( $errors ) ) {
+	// A wp-login.php-n a globális $errors a megjelenített lista (az 1. réteg után);
+	// máshol a legutóbbi sikertelen belépés hibájából dolgozunk.
+	$source = is_wp_error( $errors ) ? $errors : mwc_security_last_login_error();
+	if ( ! is_wp_error( $source ) ) {
 		return $message;
 	}
 
-	$codes   = $errors->get_error_codes();
-	$generic = array( 'invalid_username', 'incorrect_password', 'invalid_email', 'invalidcombo' );
-
-	// Csak akkor általánosítunk, ha MINDEN hiba a fenti körbe tartozik.
-	if ( ! $codes || array_diff( $codes, $generic ) ) {
+	$codes = $source->get_error_codes();
+	if ( ! $codes || array_diff( $codes, mwc_security_generic_error_codes() ) ) {
 		return $message;
 	}
 

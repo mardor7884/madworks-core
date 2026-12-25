@@ -107,7 +107,7 @@ function mwc_gtm_duplicate_notice() {
 	}
 	printf(
 		'<div class="notice notice-warning"><p><strong>MadWorks Core:</strong> %s</p></div>',
-		esc_html__( 'A wp-config.php-ban egyszerre van MWC_GTM_ID és MWC_GA4_ID. A mérést a GTM viszi, a gtag.js szándékosan kimarad — a duplikált mérés elkerülése végett. Ha a GTM a jó út, törölhető az MWC_GA4_ID sor.', 'madworks-core' )
+		esc_html__( 'A wp-config.php-ban egyszerre van MWC_GTM_ID és MWC_GA4_ID. A közvetlen GA4-betöltés (gtag.js) ilyenkor kimarad, hogy ne mérjen duplán. Ellenőrizd, hogy a GTM-konténer küldi-e a GA4-mérést: ha igen, törölhető az MWC_GA4_ID sor; ha nem, a GA4 most nem mér.', 'madworks-core' )
 	);
 }
 add_action( 'admin_notices', 'mwc_gtm_duplicate_notice' );

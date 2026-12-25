@@ -19,10 +19,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A teljes állapot egy tömbben.
  *
  * Az alap moduljainál az `enabled` azt mutatja, ami a betöltéskor TÉNYLEG
- * történt. Ha egy később érkező szűrő (pl. témából) mást mondana, az a modul
- * betöltésén már nem változtat; ilyenkor a `late_filter` igaz.
+ * történt. Ha a most számolt állapot ettől eltér, a `differs` igaz. Ennek több
+ * oka lehet: egy később érkező szűrő (pl. témából; az nem hat), a távoli
+ * kapcsoló átállítása ugyanazon a kérésen belül (a következő kéréstől hat),
+ * vagy multisite-on váltás egy másik aloldalra.
  *
- * @return array{version:string,modules:array<string,array{enabled:bool,source:string,late_filter:bool}>}
+ * @return array{version:string,modules:array<string,array{enabled:bool,source:string,differs:bool}>}
  */
 function mwc_status() {
 	$loaded  = isset( $GLOBALS['mwc_loaded'] ) && is_array( $GLOBALS['mwc_loaded'] ) ? $GLOBALS['mwc_loaded'] : array();
@@ -37,7 +39,7 @@ function mwc_status() {
 		$modules[ $module ] = array(
 			'enabled'     => $enabled,
 			'source'      => $source,
-			'late_filter' => $late,
+			'differs'     => $late,
 		);
 	}
 
@@ -103,7 +105,7 @@ function mwc_status_site_health( $info ) {
 	foreach ( $status['modules'] as $module => $state ) {
 		$fields[ 'module_' . $module ] = array(
 			'label' => 'Modul: ' . $module,
-			'value' => ( $state['enabled'] ? 'be' : 'ki' ) . ' (' . ( $state['late_filter'] ? 'egy szűrő későn érkezett, nem hat' : $forras[ $state['source'] ] ) . ')',
+			'value' => ( $state['enabled'] ? 'be' : 'ki' ) . ' (' . ( $state['differs'] ? 'a betöltéskori állapot; a mostani beállítás eltér' : $forras[ $state['source'] ] ) . ')',
 		);
 	}
 

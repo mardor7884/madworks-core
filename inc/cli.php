@@ -47,7 +47,7 @@ class MWC_CLI {
 			$rows[] = array(
 				'modul'  => $module,
 				'allapot' => $state['enabled'] ? 'be' : 'ki',
-				'forras' => $state['late_filter'] ? 'kesoi-szuro' : $state['source'],
+				'forras' => $state['differs'] ? 'elteres' : $state['source'],
 			);
 		}
 		WP_CLI\Utils\format_items( 'table', $rows, array( 'modul', 'allapot', 'forras' ) );

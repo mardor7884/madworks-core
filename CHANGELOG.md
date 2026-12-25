@@ -2,24 +2,33 @@
 
 ## 1.0.1 – kiadásra vár
 
-Javítókiadás, új funkció nélkül. Egyetlen oldal viselkedése sem változik magától.
+Javítókiadás, új funkció nélkül. A legtöbb oldalon semmi nem változik. Ahol igen, az lent áll.
 
 **Javítva**
 
-- Mérés: ha GTM-konténer és GA4-azonosító is be van állítva, a GA4 `gtag.js` kimarad (eddig duplán mért, a leírással ellentétben).
-- Belépés: az általános hibaüzenet csak a WordPress saját név- és jelszóhibáit cseréli. Más bővítmények üzenetei (pl. a Wordfence kétlépcsős kódja vagy zárolása) változatlanul megjelennek.
-- Két példány: ha a bővítmény két mappában is fent van, a második csendben kilép, nem okoz végzetes hibát. A kapcsoló-függvények ezért külön fájlba kerültek (`inc/modules.php`).
+- Mérés: ha GTM-konténer és GA4-azonosító is be van állítva, a közvetlen GA4-betöltés (`gtag.js`) kimarad, ahogy a leírás eddig is állította.
+- Belépés: az általános hibaüzenet csak a WordPress saját név- és jelszóhibáit váltja ki, hibánként. Más bővítmények hibái (pl. a Wordfence kétlépcsős kódja vagy zárolása) megmaradnak, vegyes esetben is.
+- Két azonos példány: ha a bővítmény két mappában is fent van, a második csendben kilép. A kapcsoló-függvények ezért külön fájlba kerültek (`inc/modules.php`).
 - Fejlécek: a biztonsági fejlécek küldése előtt ellenőrzés, hogy még küldhetők-e.
-- Yoast SEO mellett a szerzői oldaltérkép nem adja ki a felhasználóneveket (a térkép az indexből is kikerül).
-- Állapot-jelentés: azt mutatja, ami a betöltéskor ténylegesen történt. A későn érkező modul-szűrőt külön jelzi.
+- Yoast SEO mellett a szerzői oldaltérkép üres, és kikerül az oldaltérkép-indexből (a szerzői archívumot a bővítmény eddig is átirányította).
+- Állapot-jelentés: azt mutatja, ami a betöltéskor ténylegesen történt, és jelzi, ha a mostani beállítás ettől eltér.
+- A kiadás-script ellenőrzi, hogy a csomag hiánytalan.
 
 **Új szűrő**
 
-- `mwc_comments_keep_post_types`: tartalomtípusonként megtartható a komment vagy értékelés (alapból üres, tehát minden zárva marad). Webshopnál: `array( 'product' )`.
+- `mwc_comments_keep_post_types`: tartalomtípusonként megtartható a komment vagy értékelés. Alapból üres, tehát minden zárva marad. Webshopnál: `array( 'product' )`.
 
-**Leírás**
+**Ahol a frissítés után változik valami**
 
-- A `mwc_enable_<modul>` szűrő témából nem hat (a téma később tölt be, mint a bővítmény); ezt a README kimondja.
+- **GTM és GA4 azonosító együtt:** a közvetlen GA4 megszűnik. Ha a GTM-konténer nem küld GA4-mérést, a GA4 a frissítés után nem mér. Frissítés előtt tisztázandó, melyik küldi.
+- **Yoast SEO szerzői oldaltérképpel:** a térkép eltűnik az indexből.
+- **Belépési hibák:** a Wordfence és más bővítmények üzenetei mostantól láthatók (eddig a bővítmény elnyelte őket).
+
+**Frissítési szabály**
+
+- Egy oldalon egy példány: a bővítmény a meglévő mappájában frissüljön. Két KÜLÖNBÖZŐ verzió két mappában végzetes hibát okozhat, mert az 1.0.0 és a régebbi példányokban nincs védelem.
+- Termékértékelés: ha egy webshopon kell, a `mwc_comments_keep_post_types` szűrőt a bővítmény első felrakása ELŐTT kell beállítani. A már lezárt termékeket utólag egyenként kell visszanyitni.
+- A `mwc_enable_<modul>` szűrő témából nem hat (a téma később tölt be, mint a bővítmény).
 
 ## 1.0.0 – 2026-12-25
 
