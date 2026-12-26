@@ -1,6 +1,6 @@
 # Változások
 
-## 1.0.1 – kiadásra vár
+## 1.0.1 – 2026-12-26
 
 Javítókiadás, új funkció nélkül. A legtöbb oldalon semmi nem változik. Ahol igen, az lent áll.
 
